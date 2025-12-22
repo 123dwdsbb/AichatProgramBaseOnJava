@@ -12,8 +12,7 @@ import java.util.Map;
 
 public class EmotionAnalyzer {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final HttpClient CLIENT = HttpClient.newHttpClient();
-    // 💡 确保此路径与 Python 中的 @app.post("/predict") 对应
+    private static final HttpClient CLIENT = HttpClient.newHttpClient();
     private static final String API_URL = "http://127.0.0.1:8000/predict";
     private static final EmotionSmoother SMOOTHER = new EmotionSmoother(1);
 
@@ -25,7 +24,7 @@ public class EmotionAnalyzer {
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(API_URL))
-                .version(HttpClient.Version.HTTP_1_1) // 🔥 核心修复：强制降级到 1.1，避免 Uvicorn 握手失败
+                .version(HttpClient.Version.HTTP_1_1) 
                 .header("Content-Type", "application/json; charset=UTF-8") // 显式指定字符集
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody, StandardCharsets.UTF_8))
                 .build();
