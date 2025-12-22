@@ -31,12 +31,7 @@ public class EmotionSmoother {
             lastEmotions.put(key, smoothedVal);
         });
         return new HashMap<>(lastEmotions);
-    }
-
-    /**
-     * 【新增功能】自然衰减：让表情在没有对话时慢慢恢复自然
-     * 这样 Live2D 模型不会一直卡在某个激动的表情上
-     */
+    }
     public void applyDecay() {
         lastEmotions.keySet().forEach(key -> {
             double lastVal = lastEmotions.get(key);
