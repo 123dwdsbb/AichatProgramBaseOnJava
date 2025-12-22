@@ -20,7 +20,7 @@ public class AIChat {
     private final String MEMORY_FILE = "memory.json";
 
     // 1. 替换成你申请的 API Key
-    private static final String AI_API_KEY = "sk-d258264f15184227bae5b8af6dc351d3";
+    private static final String AI_API_KEY = "sk-****";
     private static final String AI_URL = "https://api.deepseek.com/chat/completions";
     private final EmotionSmoother smoother = new EmotionSmoother(0.7);
 
@@ -193,3 +193,4 @@ public class AIChat {
         return null;
     }
 }
+
