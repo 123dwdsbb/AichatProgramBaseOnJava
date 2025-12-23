@@ -20,7 +20,7 @@ public class AIChat {
     private final String MEMORY_FILE = "memory.json";
 
     // 1. 替换成你申请的 API Key
-    private static final String AI_API_KEY = "sk-****";
+    private static final String AI_API_KEY = "sk-d258264f15184227bae5b8af6dc351d3";
     private static final String AI_URL = "https://api.deepseek.com/chat/completions";
     private final EmotionSmoother smoother = new EmotionSmoother(0.7);
 
@@ -83,45 +83,60 @@ public class AIChat {
 
     public void chatWithAI(String userMessage) {
         try {
-            // 记录用户消息并持久化
             addMessageToHistory("user", userMessage);
-
-            // 1. 获取 AI 回复全文 (这里内部会自动带上所有历史)
             String aiReply = fetchAIReply();
-
-            // 记录AI消息并持久化
             addMessageToHistory("assistant", aiReply);
             saveMemoryToFile();
 
             System.out.println("\n🤖 AI 全文: " + aiReply);
 
+            // 1. 【预处理】先切割所有片段
             String[] segments = aiReply.split("(?<=[，。！？,;!?])");
+            List<EmotionFrame> emotionQueue = new ArrayList<>();
 
+            // 2. 【一口气分析完】不要在播放线程里临时分析
+            for (String segment : segments) {
+                String clean = segment.trim();
+                if (clean.isEmpty()) continue;
+                Map<String, Double> raw = analyzeEmotionToMap(clean);
+                if (raw != null) {
+                    // 计算这一句该读多久
+                    long duration = Math.max(1500, clean.length() * 200L);
+                    emotionQueue.add(new EmotionFrame(clean, raw, duration));
+                }
+            }
+
+            // 3. 【平稳播放】启动播放线程
             new Thread(() -> {
                 try {
-                    for (String segment : segments) {
-                        String clean = segment.trim();
-                        if (clean.isEmpty()) continue;
+                    for (EmotionFrame frame : emotionQueue) {
+                        System.out.println("\n💬 正在说: " + frame.text);
 
-                        Map<String, Double> raw = analyzeEmotionToMap(clean);
-
-                        if (raw != null) {
-                            updateDisplay(clean, raw);
+                        long startTime = System.currentTimeMillis();
+                        // 在这一句的持续时间内，进行高频平滑更新（每 50ms 一次）
+                        while (System.currentTimeMillis() - startTime < frame.duration) {
+                            updateDisplay(frame.text, frame.emotions);
+                            Thread.sleep(50); // 20Hz 的刷新率，足以让表情丝滑
                         }
-
-                        long sleepTime = Math.max(1500, clean.length() * 200L);
-                        Thread.sleep(sleepTime);
                     }
 
+                    // 归零回归
                     System.out.println("\n[表演结束，情绪回归中...]");
-                    for (int i = 0; i < 5; i++) {
-                        updateDisplay("...", null);
-                        Thread.sleep(300);
+
+                    // AI回答结束后，复原所有表情
+                    if (Main.emmaProcessor != null) {
+                        Main.emmaProcessor.resetExpressions();
                     }
 
+                    Map<String, Double> neutral = new HashMap<>();
+                    // 假设你的情感 key 包含 happiness 等，这里全部给 0
+                    for (int i = 0; i < 10; i++) {
+                        updateDisplay("...", neutral);
+                        Thread.sleep(50);
+                    }
                     System.out.print("\n👤 你: ");
                 } catch (Exception e) {
-                    System.err.println("表演线程崩溃: " + e.getMessage());
+                    System.err.println("播放线程异常: " + e.getMessage());
                 }
             }).start();
 
@@ -130,21 +145,44 @@ public class AIChat {
         }
     }
 
+    // 辅助类：记录每一段的话语、情感和持续时间
+    private static class EmotionFrame {
+        String text;
+        Map<String, Double> emotions;
+        long duration;
+        EmotionFrame(String t, Map<String, Double> e, long d) {
+            this.text = t; this.emotions = e; this.duration = d;
+        }
+    }
+
     private void updateDisplay(String text, Map<String, Double> raw) {
+        // 1. 获取平滑后的数据（保留你原有的逻辑）
         Map<String, Double> smoothed = smoother.smooth(raw);
 
-        // --- 发送 UDP 信号给 3D 软件 ---
+        // 2. 原有的 VMC UDP 逻辑保持不动
         double happiness = smoothed.getOrDefault("happiness", 0.0);
         vmcSender.sendMessage("Joy:" + happiness);
 
-        System.out.println("\n------------------------------------");
-        System.out.println("💬 正在说: " + text);
+        // 3. 【新增核心驱动】将数据喂给 Emma，驱动 Unity 里的爱音
+        if (Main.emmaProcessor != null && raw != null) {
+            // 我们需要把 Map 转回符合 Emma 要求的 JSONObject 格式，或者直接让 Emma 处理 Map
+            // 为了最稳妥且不改动 Emma 类，我们将 Map 转为 JSON 字符串
+            JSONObject mockJson = new JSONObject();
+            JSONObject probs = new JSONObject();
+            smoothed.forEach(probs::put);
+            mockJson.put("emotion_probabilities", probs);
 
+            // 核心下发
+            Main.emmaProcessor.processPythonJson(mockJson.toString());
+        }
+
+        // 4. 修改为只显示情感数字
+        System.out.println("\n💬 正在说: " + text);
+        
         smoothed.forEach((k, v) -> {
-            int barLen = (int) (v * 20);
-            String bar = "█".repeat(Math.max(0, barLen)) + "░".repeat(Math.max(0, 20 - barLen));
-            System.out.printf("%-10s [%s] %.2f%n", k, bar, v);
+            System.out.printf("%s: %.2f  ", k, v);
         });
+        System.out.println(); // 换行
     }
 
     /**
@@ -193,4 +231,3 @@ public class AIChat {
         return null;
     }
 }
-
