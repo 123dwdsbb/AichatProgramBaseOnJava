@@ -8,7 +8,6 @@ public class UDPSender {
     private DatagramSocket socket;
     private InetAddress address;
     private int port;
-
     public UDPSender(String host, int port) {
         try {
             this.socket = new DatagramSocket();
@@ -18,7 +17,6 @@ public class UDPSender {
             e.printStackTrace();
         }
     }
-
     public void sendMessage(String message) {
         try {
             byte[] buffer = message.getBytes();
